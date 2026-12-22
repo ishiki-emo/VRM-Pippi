@@ -12,11 +12,18 @@ Windows x64、PowerShell 7、Node.js 22 と npm、.NET 10 SDK を使用します
 # .NET 10 Desktop Runtime を別途使う軽量版
 ./build.ps1
 
-# インストーラーへの収録を想定した .NET 同梱版
+# .NET 同梱版のアプリ本体
 ./build.ps1 -SelfContained
+
+# .NET 同梱版の作成からインストーラー生成まで
+./installer/build.ps1
 ```
 
-出力先はそれぞれ `dist/framework-dependent` と `dist/self-contained` です。どちらもアプリ本体と付属ファイルを出力します。セットアップ用の EXE はまだ生成しません。WebView2 Runtime は両方とも別途必要です。
+アプリ本体の出力先は `dist/framework-dependent` と `dist/self-contained` です。WebView2 Runtime は両方とも別途必要です。前者は .NET 10 Desktop Runtime も必要です。
+
+セットアップの生成には [NSIS](https://nsis.sourceforge.io/) 3.13 を使用しています。標準パス以外では `-MakeNSIS 'C:\Tools\NSIS\makensis.exe'` で指定します。既定の同梱ランタイムは 10.0.16 です。更新時は `-RuntimeVersion` でバージョンを指定できます。出力は `dist/VRMPeek-<バージョン>-Setup-x64.exe` と同名の `.sha256` です。署名する場合は署名後にハッシュを再生成してください。
+
+検証時は `./installer/build.ps1 -QA` で別のインストール先、登録名、拡張子（`.vrmpeekqa`）を使う検証用セットアップを生成できます。アプリ本体と設定保存先は共通です。検証用の Setup-QA.exe は公開対象に含めません。
 
 1. npm ci が package-lock.json の依存を復元します。esbuild はビルド時のみ使用します。
 2. build.cjs が main.js と依存を束ね、圧縮した Peek/app.gz を生成します。

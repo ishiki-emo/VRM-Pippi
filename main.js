@@ -509,4 +509,18 @@ $("graphics").onclick = () =>
     behavior: "smooth",
   });
 
+function dismissWelcome() {
+  $("welcome").hidden = true;
+  try {
+    localStorage.setItem("peek.defaultsPrompt", "1");
+  } catch {}
+}
+$("later").onclick = dismissWelcome;
+$("defaults").onclick = $("chooseDefault").onclick = () => {
+  dismissWelcome();
+  post("defaults");
+};
+try {
+  $("welcome").hidden = !!localStorage.getItem("peek.defaultsPrompt");
+} catch {}
 post("ready");

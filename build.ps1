@@ -1,5 +1,5 @@
 #requires -Version 7.0
-param([switch]$SelfContained, [switch]$RefreshNotices)
+param([switch]$SelfContained, [switch]$RefreshNotices, [string]$RuntimeVersion)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 function Confirm-Exit {
@@ -14,7 +14,12 @@ try {
     $mode = if ($SelfContained) { 'self-contained' } else { 'framework-dependent' }
     $outDir = Join-Path $PSScriptRoot "dist/$mode"
     $flag = if ($SelfContained) { '--self-contained' } else { '--no-self-contained' }
-    dotnet publish Peek/Peek.csproj -c Release -r win-x64 $flag -p:PublishSelfContained=$($SelfContained.IsPresent) -p:SelfContained=$($SelfContained.IsPresent) -p:PublishSingleFile=true -p:DebugType=None -o $outDir
+    $extra = @()
+    if ($RuntimeVersion) {
+        if (!$SelfContained -or $RuntimeVersion -notmatch '^10\.0\.\d+$') { throw 'Expected -SelfContained -RuntimeVersion 10.0.x' }
+        $extra += "-p:RuntimeFrameworkVersion=$RuntimeVersion"
+    }
+    dotnet publish Peek/Peek.csproj -c Release -r win-x64 $flag -p:PublishSelfContained=$($SelfContained.IsPresent) -p:SelfContained=$($SelfContained.IsPresent) -p:PublishSingleFile=true -p:DebugType=None -o $outDir @extra
     Confirm-Exit
     $assets = Get-Content Peek/obj/project.assets.json -Raw | ConvertFrom-Json -AsHashtable
     $packages = $assets.packageFolders.Keys | Select-Object -First 1

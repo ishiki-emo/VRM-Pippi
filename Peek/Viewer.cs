@@ -3,6 +3,8 @@ using Microsoft.Web.WebView2.Core;
 using System.Reflection;
 using System.Text.Json;
 using System.IO.Compression;
+using System.Diagnostics;
+using Microsoft.Win32;
 namespace Peek;
 
 class Viewer : Form
@@ -90,7 +92,24 @@ class Viewer : Form
                 };
                 core.WebMessageReceived += (_, e) =>
                 {
+                    if (e.Source != root) return;
                     var msg = e.TryGetWebMessageAsString();
+                    if (msg == "defaults")
+                    {
+                        try
+                        {
+                            const string page = "ms-settings:defaultapps";
+                            var registered = Registry.GetValue(@"HKEY_CURRENT_USER\Software\RegisteredApplications", "VRMPeek", null) != null;
+                            var target = registered && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)
+                                ? page + "?registeredAppUser=VRMPeek" : page;
+                            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+                        }
+                        catch (Exception)
+                        {
+                            MessageBox.Show(this, "Windows の「設定」→「アプリ」→「既定のアプリ」で .vrm を検索してください。", "VRM Peek");
+                        }
+                        return;
+                    }
                     if (msg == "ready" && path != null) core.PostWebMessageAsString(Path.GetFileName(path));
                     if (msg.StartsWith("title:")) Text = msg.Substring(6) + "  —  VRM Peek";
 

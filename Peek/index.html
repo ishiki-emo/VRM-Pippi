@@ -203,6 +203,16 @@
     #style {
       gap: 5px;
     }
+    #welcome {
+      margin: 12px 0 0;
+      padding: 12px;
+      background: #f6f4ff;
+      border: 1px solid #dedee8;
+      border-radius: 14px;
+      box-shadow: 0 8px 32px #30256612;
+    }
+    #welcome p { margin: 6px 0 12px; line-height: 1.6 }
+    #welcome button { width: 100%; margin-top: 4px }
   </style>
   <header>
     <svg width="30" height="30" viewBox="0 0 32 32">
@@ -221,6 +231,12 @@
     <footer>左ドラッグで回転　 右で移動　 ホイールで拡大</footer>
   </main>
   <aside>
+    <div id="welcome" hidden>
+      <b>ダブルクリックで開く</b>
+      <p>Windows の設定で「.vrm」の既定のアプリに VRM Peek を指定できます。</p>
+      <button id="chooseDefault" class="on">既定のアプリを設定</button>
+      <button id="later">あとで</button>
+    </div>
     <section>
       <b>カメラ</b>
       <div class="row" id="view">
@@ -292,6 +308,10 @@
     <section>
       <small>操作した設定は自動で保存されます</small
       ><button id="reset">設定を初期値に戻す</button>
+    </section>
+    <section><b>Windows との連携</b>
+      <button id="defaults">既定のアプリを設定</button>
+      <small>Windows の設定で .vrm に VRM Peek を指定します。</small>
     </section>
     <section><b>モデル情報</b><small id="info">ファイル未選択</small></section>
   </aside>

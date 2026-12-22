@@ -2,7 +2,17 @@
 
 Windows で VRM 0.x と VRM 1.0 のアバターを開き、顔や衣装、動いたときの見え方を確認できる日本語の3Dビューアです。最初に Windows で関連付けると、次からはエクスプローラーで `.vrm` をダブルクリックして開けます。
 
-> **配布状況**　インストーラー版は準備中です。公式版の配布先は [Releases](https://github.com/ishiki-emo/VRM-Peek/releases) を予定しています。「Code → Download ZIP」はソースコードで、実行ファイルは含まれていません。
+**[Windows x64 用インストーラーをダウンロード](https://github.com/ishiki-emo/VRM-Peek/releases/download/v0.1.0/VRMPeek-0.1.0-Setup-x64.exe)**　|　[v0.1.0 ベータ版の詳細・SHA-256](https://github.com/ishiki-emo/VRM-Peek/releases/tag/v0.1.0)
+
+## インストール
+
+1. [Releases](https://github.com/ishiki-emo/VRM-Peek/releases) の **Assets** から `VRMPeek-0.1.0-Setup-x64.exe` を保存してください。Source code の ZIP は開発者向けです。
+2. セットアップを実行し、完了したらスタートメニューから「VRM Peek」を開きます。現在のユーザーの `%LOCALAPPDATA%\Programs\VRMPeek` にインストールされます。
+3. ダブルクリックで開きたい場合は初回案内の「既定のアプリを設定」を選び、Windows の設定で `.vrm` に VRM Peek を指定してください。「あとで」を選んだ場合は、右側の「Windows との連携」から再設定できます。
+
+このベータ版は未署名です。Windows が警告を表示する場合があります。配布元と SHA-256 を確認し、不明な場合は実行を中止してください。インストール先の既存ファイルを更新する場合は VRM Peek を閉じてからセットアップを実行してください。
+
+削除は Windows の「設定」→「アプリ」から VRM Peek をアンインストールします。モデルと個人設定は残ります。
 
 ## こんなときに
 
@@ -12,7 +22,7 @@ Windows で VRM 0.x と VRM 1.0 のアバターを開き、顔や衣装、動い
 
 ## 動作環境
 
-Windows x64 向けです。WebGL 2 が利用できる GPU 環境と [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) が必要です。軽量なランタイム別途導入版には [.NET 10 Desktop Runtime（x64）](https://dotnet.microsoft.com/download/dotnet/10.0) も必要です。.NET 同梱版でも WebView2 は別途必要です。
+Windows 10 / 11（x64）向けです。WebGL 2 が利用できる GPU 環境と [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download) が必要です。WebView2 がない場合は、セットアップの案内から Evergreen Runtime を導入して再実行してください。インストーラー版には .NET 10 が含まれています。
 
 ## 使い方
 
