@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" /><meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; img-src blob: data: 'self'; style-src 'unsafe-inline'; connect-src 'self' blob: data:; worker-src blob:"
+  />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #29293c;
+      font:
+        13px "Segoe UI",
+        "Yu Gothic UI",
+        sans-serif;
+      user-select: none;
+      overflow: hidden;
+    }
+    header,
+    section,
+    .row,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    header {
+      height: 58px;
+      padding: 0 20px;
+      border-bottom: 1px solid #dedee9;
+    }
+    strong {
+      font-size: 18px;
+      letter-spacing: -0.6px;
+    }
+    #name {
+      margin-left: 14px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      color: #606077;
+      flex: 1;
+    }
+    #tag {
+      background: #eeeaff;
+      color: #6046ce;
+      padding: 4px 9px;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+    #tag:empty {
+      display: none;
+    }
+    button,
+    select {
+      font:
+        600 13px "Segoe UI",
+        "Yu Gothic UI";
+      border: 1px solid #dedee8;
+      background: #fff;
+      border-radius: 9px;
+      padding: 8px 10px;
+      color: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button:hover,
+    select:hover {
+      border-color: #8462ef;
+      color: #6743dc;
+    }
+    button.on,
+    #open {
+      background: #6745df;
+      color: white;
+      border-color: #6745df;
+    }
+    #open:hover {
+      background: #5436c1;
+    }
+    main,
+    aside {
+      position: absolute;
+      top: 58px;
+      bottom: 0;
+    }
+    main {
+      left: 0;
+      right: 244px;
+      background: radial-gradient(ellipse at 50% 38%, #fff, #e0e2ee);
+      overflow: hidden;
+    }
+    aside {
+      right: 0;
+      width: 244px;
+      overflow: auto;
+      border-left: 1px solid #dedee9;
+      padding: 0 18px;
+    }
+    section {
+      align-items: stretch;
+      flex-direction: column;
+      border-bottom: 1px solid #e8e8f0;
+      padding: 18px 0;
+      gap: 12px;
+    }
+    section:last-child {
+      border: 0;
+    }
+    b {
+      font-size: 14px;
+    }
+    small {
+      color: #848398;
+      font-size: 12px;
+    }
+    label {
+      display: flex;
+      justify-content: space-between;
+    }
+    output {
+      color: #6750c8;
+      font-variant-numeric: tabular-nums;
+    }
+    input {
+      accent-color: #6946da;
+      margin: 0;
+      cursor: pointer;
+    }
+    .row > * {
+      flex: 1;
+      min-width: 0;
+    }
+    .row button {
+      padding: 7px 3px;
+    }
+    footer {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #ffffffdc;
+      color: #585871;
+      padding: 7px 15px;
+      border-radius: 24px;
+      white-space: nowrap;
+      font-size: 12px;
+      pointer-events: none;
+    }
+    #notice {
+      position: absolute;
+      left: 50%;
+      top: 47%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      background: #ffffffeb;
+      border-radius: 18px;
+      padding: 30px;
+      width: min(340px, 90%);
+      line-height: 2;
+      cursor: pointer;
+      box-shadow: 0 10px 40px #46437010;
+    }
+    #notice:empty {
+      display: none;
+    }
+    canvas {
+      display: block;
+    }
+    body.drag main {
+      outline: 4px solid #7759ed;
+      outline-offset: -4px;
+    }
+    #info {
+      line-height: 1.9;
+      overflow-wrap: anywhere;
+    }
+    @media (max-height: 710px) {
+      section {
+        gap: 8px;
+        padding: 11px 0;
+      }
+    }
+    #style[hidden] {
+      display: none;
+    }
+    #view {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+    }
+    #view button:nth-child(5) {
+      grid-column: span 2;
+    }
+    section {
+      gap: 9px;
+      padding: 12px 0;
+    }
+    #style button {
+      font-size: 12px;
+    }
+    #style {
+      gap: 5px;
+    }
+  </style>
+  <header>
+    <svg width="30" height="30" viewBox="0 0 32 32">
+      <rect width="32" height="32" fill="#6745df" rx="9" />
+      <path d="M6 8L15 25H18L26 8H21L16.5 18L11 8Z" fill="white" />
+      <circle cx="16" cy="8" r="2" fill="#90ffe0" /></svg
+    ><strong>VRM Peek</strong><span id="name"></span><span id="tag"></span
+    ><button id="graphics">画質</button><button id="open">＋　開く</button
+    ><input hidden id="file" type="file" accept=".vrm" />
+  </header>
+  <main>
+    <div id="notice">
+      <strong>VRM をここにドロップ</strong
+      ><br />クリックしてファイルを選択<br /><small>VRM 0.x　/　VRM 1.0</small>
+    </div>
+    <footer>左ドラッグで回転　 右で移動　 ホイールで拡大</footer>
+  </main>
+  <aside>
+    <section>
+      <b>カメラ</b>
+      <div class="row" id="view">
+        <button class="on">全身</button><button>顔</button><button>背面</button
+        ><button>真横</button><button>バストアップ</button>
+      </div>
+      <div class="row" id="bg">
+        <button class="on">淡色</button><button>暗色</button><button>白</button>
+      </div>
+    </section>
+    <section>
+      <b>ライティング</b>
+      <div class="row" id="lights">
+        <button class="on">ソフト</button><button>夕暮れ</button
+        ><button>クール</button>
+      </div>
+      <label>明るさ<output id="amount"></output></label
+      ><input type="range" id="power" min="0" max="200" value="100" />
+      <label>光の方向<output id="deg"></output></label
+      ><input type="range" id="angle" min="-180" max="180" value="-30" />
+    </section>
+    <section>
+      <b>モーション</b
+      ><select id="motion">
+        <option value="0">自然な待機</option>
+        <option value="6">アイドル待機（VTuber）</option>
+        <option value="7">ファンサ待機</option>
+        <option value="1">手を振る</option>
+        <option value="2">おじぎ</option>
+        <option value="3">その場で歩く</option>
+        <option value="4">その場で小走り</option>
+        <option value="5">T ポーズ</option>
+      </select>
+      <div class="row" id="style" hidden>
+        <button>おっとり</button><button class="on">王道</button
+        ><button>元気</button>
+      </div>
+      <div class="row">
+        <button id="pause">Ⅱ　一時停止</button
+        ><button id="spin">自動回転</button>
+      </div>
+      <div class="row" id="timing">
+        <select id="rate" title="再生速度">
+          <option value=".25">0.25 倍</option>
+          <option value=".5">0.5 倍</option>
+          <option value="1" selected>1 倍</option>
+          <option value="1.5">1.5 倍</option></select
+        ><button id="step">コマ送り ▷</button>
+      </div>
+      <label>表情</label
+      ><select id="face">
+        <option value="">通常</option>
+      </select>
+    </section>
+    <section>
+      <b>描画品質</b>
+      <div id="quality" class="row">
+        <button>軽量</button><button>高画質</button><button>最高</button>
+      </div>
+      <small id="res"></small> <label for="postfx">ポストプロセス</label
+      ><select id="postfx">
+        <option value="0">オフ</option>
+        <option value="1">クリア（輪郭・彩度）</option>
+        <option value="2">ソフトグロー（光のにじみ）</option>
+      </select>
+      <label for="strength">効果の強さ<output id="strengthText"></output></label
+      ><input id="strength" type="range" min="0" max="100" value="45" />
+    </section>
+    <section>
+      <small>操作した設定は自動で保存されます</small
+      ><button id="reset">設定を初期値に戻す</button>
+    </section>
+    <section><b>モデル情報</b><small id="info">ファイル未選択</small></section>
+  </aside>
+  <script src="app.js"></script>
+</html>

@@ -1,0 +1,16 @@
+{
+  "dependencies": {
+    "@pixiv/three-vrm": "^3.6.1",
+    "three": "^0.180.0"
+  },
+  "name": "vrm-peek",
+  "version": "0.1.0",
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "build": "node build.cjs"
+  }
+}

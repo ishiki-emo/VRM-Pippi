@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Version>0.1.0</Version>
+    <PublishSingleFile>true</PublishSingleFile>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AssemblyName>VRMPeek</AssemblyName>
+    <ApplicationIcon>peek.ico</ApplicationIcon>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="index.html" LogicalName="index.html"/>
+    <EmbeddedResource Include="app.gz" LogicalName="app.gz"/>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="[1.0.3537.50]" />
+  </ItemGroup>
+
+  <!-- WebView2 also references its WPF wrapper, which WinForms does not use. -->
+  <Target Name="ExcludeWpfWrapper" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+</Project>

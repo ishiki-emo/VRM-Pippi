@@ -1,0 +1,512 @@
+import { createFinish } from "./finish.js";
+import { idolPose } from "./idol.js";
+import { gaitRig } from "./gait.js";
+import * as T from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+const $ = (x) => document.getElementById(x),
+  post = (x) => window.chrome.webview.postMessage(x),
+  stage = document.querySelector("main");
+const scene = new T.Scene(),
+  cam = new T.PerspectiveCamera(28, 1, 0.005, 200);
+let renderer;
+try {
+  renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
+} catch (e) {
+  $("notice").textContent =
+    "WebGL 2 を利用できません。GPU 設定をご確認ください。";
+
+  throw e;
+}
+stage.prepend(renderer.domElement);
+const ctl = new OrbitControls(cam, renderer.domElement),
+  key = new T.DirectionalLight(),
+  fill = new T.HemisphereLight(0xffffff, 0xeeeafa),
+  rim = new T.DirectionalLight();
+scene.add(key, fill, rim);
+cam.position.z = 4;
+let head = new T.Vector3(),
+  vrm,
+  box,
+  t = 0,
+  paused = false,
+  serial = 0,
+  dirty = true,
+  view = 0,
+  preset = 0;
+ctl.addEventListener("change", () => (dirty = true));
+ctl.autoRotateSpeed = 2.5;
+function group(id, fn) {
+  Array.from($(id).children).forEach(
+    (el, i) =>
+      (el.onclick = () => {
+        for (let b of $(id).children) b.classList.toggle("on", b === el);
+        fn(i);
+        dirty = true;
+      }),
+  );
+}
+function fit(i) {
+  custom = false;
+  view = i;
+  if (!vrm) return;
+  const size = box.getSize(new T.Vector3()),
+    center = box.getCenter(new T.Vector3()),
+    h = size.y;
+  let span = Math.max(
+    h * 1.22,
+    (Math.min(size.x, h * 1.25) * 1.1) / cam.aspect,
+  );
+  if (i === 1) {
+    center.copy(head);
+    center.y += h * 0.049;
+    span = h * 0.34 * Math.max(1, 1 / cam.aspect);
+  }
+  if (i === 4) {
+    center.copy(head);
+    center.y -= h * 0.088;
+    span = h * 0.54 * Math.max(1, 1.2 / cam.aspect);
+    if (motion() === 7) {
+      center.y += h * 0.054;
+      span *= 1.19;
+    }
+  }
+  ctl.target.copy(center);
+  cam.position.copy(center);
+  cam.position[i === 3 ? "x" : "z"] +=
+    ((i === 2 ? -1 : 1) * span) / (2 * Math.tan((cam.fov * Math.PI) / 360));
+  ctl.update();
+  dirty = true;
+}
+function resize() {
+  const w = Math.max(1, stage.clientWidth),
+    h = Math.max(1, stage.clientHeight);
+  const cap = [1800000, 4400000, 8400000][quality];
+  const dpr = Math.min(
+    devicePixelRatio * [1, 1.4, 2][quality],
+    Math.sqrt(cap / (w * h)),
+    renderer.capabilities.maxTextureSize / Math.max(w, h),
+  );
+  renderer.setPixelRatio(dpr);
+  renderer.setSize(w, h);
+  cam.aspect = w / h;
+  cam.updateProjectionMatrix();
+  if (!custom) fit(view);
+  const gl = renderer.getContext(),
+    samples = gl.getParameter(gl.SAMPLES);
+  $("res").textContent =
+    renderer.domElement.width +
+    " × " +
+    renderer.domElement.height +
+    (samples > 1 ? "　MSAA ×" + samples : "");
+  dirty = true;
+}
+window.onresize = resize;
+group("view", fit);
+group(
+  "bg",
+  (i) =>
+    (stage.style.background = ["", "radial-gradient(#434659,#181926)", "#fff"][
+      i
+    ]),
+);
+function lighting() {
+  let a = +$("angle").value,
+    p = +$("power").value / 100;
+  $("deg").textContent = a + "°";
+  $("amount").textContent = Math.round(p * 100) + "%";
+  key.position.set(
+    Math.sin((a * Math.PI) / 180),
+    0.65,
+    Math.cos((a * Math.PI) / 180),
+  );
+  rim.position.set(0.6, 0.45, -1);
+  key.color.set([0xfffaf6, 0xffb06c, 0xb6dcff][preset]);
+  rim.color.set([0xffffff, 0xff7188, 0x817fff][preset]);
+  key.intensity = 1.43 * p;
+  fill.intensity = (preset ? 0.58 : 0.85) * p;
+  rim.intensity = (preset ? 0.9 : 0.28) * p;
+  dirty = true;
+}
+group("lights", (i) => {
+  preset = i;
+  lighting();
+});
+$("power").oninput = $("angle").oninput = lighting;
+lighting();
+$("spin").onclick = () => {
+  ctl.autoRotate = !ctl.autoRotate;
+  $("spin").classList.toggle("on", ctl.autoRotate);
+};
+const motion = () => Number($("motion").value);
+let style = 1;
+group("style", (i) => (style = i));
+function pause(v) {
+  paused = v;
+  $("pause").textContent = v ? "▶　再生" : "Ⅱ　一時停止";
+}
+$("pause").onclick = () => pause(!paused);
+$("motion").onchange = () => {
+  $("style").hidden = motion() < 6;
+  $("face").options[0].text = motion() >= 6 ? "自動（アイドル）" : "通常";
+  if (view === 4) fit(view);
+  pause(false);
+  t = 0;
+  if (![3, 4].includes(motion())) phase = 0;
+  dirty = true;
+};
+$("face").onchange = () => (dirty = true);
+let gait,
+  phase = 0;
+function advance(dt) {
+  t += dt;
+  if (![3, 4].includes(motion())) return;
+  phase = (phase + (dt * 30) / (motion() === 4 ? 20 : 32)) % 1;
+}
+$("step").onclick = () => {
+  if (!vrm) return;
+  pause(true);
+  advance(1 / 30);
+  pose(1 / 30);
+  draw();
+  dirty = false;
+};
+function pose(dt) {
+  const m = motion(),
+    hum = vrm.humanoid,
+    sin = Math.sin;
+  hum.resetNormalizedPose();
+  const dir = vrm.meta.metaVersion === "0" ? -1 : 1;
+  const bone = (name, x, y = 0, z = 0) =>
+    hum.getNormalizedBoneNode(name)?.rotation.set(dir * x, y, dir * z, "ZXY");
+  let em = vrm.expressionManager;
+  em?.resetValues();
+  if (
+    vrm.lookAt &&
+    (m < 6 || $("face").value) &&
+    (vrm.lookAt.yaw || vrm.lookAt.pitch)
+  ) {
+    vrm.lookAt.yaw = 0;
+    vrm.lookAt.pitch = 0;
+    vrm.lookAt.update(0);
+  }
+  if (m >= 6)
+    idolPose(vrm, t, style, bone, gait.stand, !$("face").value, m === 7);
+  else if (m === 3 || m === 4) gait(phase, m === 4, bone);
+  else if (m !== 5) {
+    const bow = m === 2 ? 0.45 * (1 - Math.cos(t * 2)) : 0;
+    bone("spine", 0.022 * sin(t * 2) + bow * 0.35, 0);
+    bone("hips", bow * 0.56, 0, 0.018 * sin(t * 2));
+    bone(
+      "head",
+      0.04 * sin(t * 2) + bow * 0.18,
+      0.11 * sin(t * 1.4),
+      0.034 * sin(t),
+    );
+    for (let [side, s] of [
+      ["left", 1],
+      ["right", -1],
+    ]) {
+      const wave = m === 1 && s === -1;
+      bone(side + "UpperArm", 0, 0, wave ? 0.34 : -s * 1.28);
+      bone(
+        side + "LowerArm",
+        0,
+        wave ? 0.32 : -s * 0.16,
+        wave ? -1.65 + 0.36 * sin(t * 6) : -s * 0.09,
+      );
+      bone(side + "Hand", 0, 0, wave ? 0.17 * sin(t * 6) : 0);
+      bone(side + "UpperLeg", 0, 0, s * 0.045);
+      bone(side + "LowerLeg", 0);
+    }
+  }
+  if (em) {
+    if ($("face").value) em.setValue($("face").value, 1);
+    else if (m !== 5 && m < 6)
+      em.setValue("blink", Math.max(0, 1 - Math.abs((t % 3.9) - 3.6) * 12));
+  }
+  vrm.update(dt);
+}
+const finish = createFinish(renderer);
+function draw() {
+  renderer.render(scene, cam);
+  if (vrm) finish(+$("postfx").value, +$("strength").value);
+}
+let last = 0;
+function frame(ms) {
+  requestAnimationFrame(frame);
+  if (document.hidden || ms - last < 30) return;
+  let dt = Math.min(0.05, (ms - last) / 1000);
+  last = ms;
+  if (!vrm && !dirty) return;
+  if (ctl.autoRotate && vrm) ctl.update(dt);
+  if (!dirty && (paused || !vrm)) return;
+  if (vrm) {
+    if (!paused) advance(dt * +$("rate").value);
+    pose(paused ? 0 : dt * +$("rate").value);
+  }
+  draw();
+  dirty = false;
+}
+requestAnimationFrame(frame);
+async function load(name, get) {
+  let id = ++serial;
+  $("notice").textContent = "読み込み中…";
+  try {
+    if (!/\.vrm$/i.test(name)) throw Error("VRM ファイルを選択してください");
+    let data = await get();
+    const loader = new GLTFLoader(
+      new T.LoadingManager().setURLModifier((u) => {
+        if (!/^(blob:|data:)/i.test(u)) throw Error("外部参照を含むモデルです");
+        return u;
+      }),
+    );
+    loader.register((p) => new VRMLoaderPlugin(p));
+    const gltf = await loader.parseAsync(data, ""),
+      v = gltf.userData.vrm;
+    if (!v?.humanoid) throw Error("VRM 0.x / 1.0 を選択してください");
+    if (id !== serial) {
+      VRMUtils.deepDispose(v.scene);
+      return;
+    }
+    VRMUtils.rotateVRM0(v);
+    v.scene.updateMatrixWorld(true);
+    const bounds = new T.Box3().setFromObject(v.scene, true);
+    if (!(bounds.max.y > bounds.min.y))
+      throw Error("表示できるメッシュがありません");
+    if (vrm) {
+      prefs = snapshot();
+      scene.remove(vrm.scene);
+      VRMUtils.deepDispose(vrm.scene);
+    }
+    vrm = v;
+    box = bounds;
+    v.humanoid.getRawBoneNode("head").getWorldPosition(head);
+    scene.add(v.scene);
+    let count = 0;
+    v.scene.traverse((o) => {
+      if (o.isMesh) {
+        o.frustumCulled = false;
+        count += (o.geometry.index || o.geometry.attributes.position).count / 3;
+      }
+    });
+    $("name").textContent = name;
+    post("title:" + name);
+    $("tag").textContent =
+      "VRM " + (v.meta.metaVersion === "0" ? "0.x" : "1.0");
+    $("info").textContent = [
+      v.meta.name || v.meta.title,
+      v.meta.author || v.meta.authors?.join(", "),
+      Math.round(count).toLocaleString() +
+        " △　" +
+        (data.byteLength / 1048576).toFixed(1) +
+        " MB",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    $("info").style.whiteSpace = "pre-line";
+    $("face").length = 1;
+    $("face").selectedIndex = 0;
+    for (let e of v.expressionManager?.expressions || []) {
+      let k = e.expressionName;
+      $("face").add(
+        new Option(
+          {
+            happy: "喜び",
+            angry: "怒り",
+            sad: "悲しみ",
+            relaxed: "楽しい",
+            surprised: "驚き",
+            blink: "まばたき",
+          }[k] || k,
+          k,
+        ),
+      );
+    }
+    gait = gaitRig(v, box);
+    applyPose(prefs);
+    $("notice").textContent = "";
+  } catch (e) {
+    if (id === serial) {
+      $("notice").textContent =
+        "開けませんでした。" + e.message + "　クリックして再選択";
+
+    }
+  }
+}
+$("notice").onclick = $("open").onclick = () => $("file").click();
+function read(f) {
+  if (f) load(f.name, () => f.arrayBuffer());
+}
+$("file").onchange = (e) => {
+  read(e.target.files[0]);
+  e.target.value = "";
+};
+window.ondragover = (e) => {
+  e.preventDefault();
+  document.body.className = "drag";
+};
+window.ondragleave = () => (document.body.className = "");
+window.ondrop = (e) => {
+  e.preventDefault();
+  document.body.className = "";
+  read(e.dataTransfer.files[0]);
+};
+window.onkeydown = (e) => {
+  if (e.ctrlKey && e.key === "o") $("open").click();
+  else if (e.code === "Space" && e.target.tagName !== "SELECT")
+    $("pause").click();
+  else if (e.key === "Home") $("view").children[0].click();
+  else return;
+  e.preventDefault();
+};
+window.chrome.webview.addEventListener("message", (e) =>
+  load(e.data, async () => {
+    let r = await fetch("/model");
+    if (!r.ok) throw Error("ファイルを読めません");
+    return r.arrayBuffer();
+  }),
+);
+const keyName = "peek.settings.2";
+let ready = false,
+  custom = false,
+  quality = 1,
+  loadingControls = false;
+const stored = () => {
+  try {
+    return JSON.parse(localStorage.getItem(keyName)) || {};
+  } catch {
+    return {};
+  }
+};
+let prefs = stored();
+const active = (id) =>
+  Array.from($(id).children).findIndex((b) => b.classList.contains("on"));
+function snapshot() {
+  const state = {
+    view,
+    bg: active("bg"),
+    style,
+    preset,
+    quality,
+    paused,
+    spin: ctl.autoRotate,
+    t: paused ? t : 0,
+    phase: paused ? phase : 0,
+    face: vrm ? $("face").value : prefs.face,
+  };
+  for (const k of ["angle", "power", "motion", "rate", "postfx", "strength"])
+    state[k] = $(k).value;
+  if (vrm && (custom || ctl.autoRotate)) {
+    const h = box.max.y - box.min.y,
+      anchor = view === 1 || view === 4 ? head : box.getCenter(new T.Vector3());
+    state.offset = ctl.target.clone().sub(anchor).divideScalar(h).toArray();
+    state.eye = cam.position.clone().sub(ctl.target).divideScalar(h).toArray();
+  } else if (!vrm && view === prefs.view) {
+    state.offset = prefs.offset;
+    state.eye = prefs.eye;
+  }
+  return state;
+}
+function save() {
+  if (!ready || loadingControls) return;
+  prefs = snapshot();
+  try {
+    localStorage.setItem(keyName, JSON.stringify(prefs));
+  } catch {}
+}
+function effect() {
+  $("strength").disabled = $("postfx").value === "0";
+  $("strengthText").textContent = $("strength").value + "%";
+  dirty = true;
+}
+function applyControls(p) {
+  loadingControls = true;
+  for (const [k, d] of Object.entries({
+    angle: -30,
+    power: 100,
+    motion: 0,
+    rate: 1,
+    postfx: 1,
+    strength: 45,
+  })) {
+    $(k).value = p[k] ?? d;
+    if ($(k).value === "") $(k).value = d;
+  }
+  for (const [id, i] of Object.entries({
+    style: p.style ?? 1,
+    lights: p.preset ?? 0,
+    bg: p.bg ?? 0,
+    quality: p.quality ?? 1,
+    view: p.view ?? 0,
+  }))
+    ($(id).children[i] || $(id).children[0]).click();
+  $("motion").onchange();
+  effect();
+  ctl.autoRotate = !!p.spin;
+  $("spin").classList.toggle("on", ctl.autoRotate);
+  loadingControls = false;
+}
+function applyPose(p) {
+  loadingControls = true;
+  const spin = ctl.autoRotate;
+  ctl.autoRotate = false;
+  $("view").children[view].click();
+  if (
+    [p.offset, p.eye].every(
+      (a) => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite),
+    )
+  ) {
+    const h = box.max.y - box.min.y,
+      anchor = view === 1 || view === 4 ? head : box.getCenter(new T.Vector3());
+    ctl.target.fromArray(p.offset).multiplyScalar(h).add(anchor);
+    cam.position.fromArray(p.eye).multiplyScalar(h).add(ctl.target);
+    ctl.update();
+    custom = true;
+  }
+  ctl.autoRotate = spin;
+  $("face").value = p.face || "";
+  if ($("face").selectedIndex < 0) $("face").selectedIndex = 0;
+  pause(!!p.paused);
+  phase = Number.isFinite(p.phase) ? p.phase : 0;
+  t = Number.isFinite(p.t) ? p.t : 0;
+  dirty = true;
+  loadingControls = false;
+}
+group("quality", (i) => {
+  quality = i;
+  resize();
+});
+$("postfx").onchange = effect;
+$("strength").oninput = effect;
+$("reset").onclick = () => {
+  prefs = {};
+  applyControls(prefs);
+  if (vrm) applyPose(prefs);
+  save();
+};
+ctl.addEventListener("start", () => {
+  if (vrm) custom = true;
+});
+ctl.addEventListener("end", save);
+renderer.domElement.addEventListener("pointermove", (e) => {
+  if (e.buttons && custom) save();
+});
+for (const ev of ["click", "input", "change"])
+  document.addEventListener(ev, (e) => {
+    if (e.isTrusted && e.target.closest("aside")) save();
+  });
+window.addEventListener("keydown", (e) => {
+  if (e.code === "Space" || e.key === "Home") save();
+});
+applyControls(prefs);
+ready = true;
+
+$("graphics").onclick = () =>
+  $("quality").parentElement.scrollIntoView({
+    block: "center",
+    behavior: "smooth",
+  });
+
+post("ready");
