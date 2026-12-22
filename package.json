@@ -9,7 +9,7 @@
     "esbuild": "^0.28.2"
   },
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "scripts": {
     "build": "node build.cjs"
   }
