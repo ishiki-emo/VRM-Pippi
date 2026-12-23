@@ -1,4 +1,9 @@
 import { createFinish } from "./finish.js";
+import { createInspector } from "./inspect.js";
+import { showRanks } from "./vrchat.mjs";
+import { showCluster } from "./cluster.mjs";
+
+import { parseMotion, bindMotion } from "./vrma.mjs";
 import { idolPose } from "./idol.js";
 import { gaitRig } from "./gait.js";
 import * as T from "three";
@@ -26,6 +31,7 @@ const ctl = new OrbitControls(cam, renderer.domElement),
   rim = new T.DirectionalLight();
 scene.add(key, fill, rim);
 cam.position.z = 4;
+let inspector, modelMeshes = [];
 let head = new T.Vector3(),
   vrm,
   box,
@@ -140,6 +146,16 @@ $("spin").onclick = () => {
   $("spin").classList.toggle("on", ctl.autoRotate);
 };
 const motion = () => Number($("motion").value);
+let external, player, motionRequest = 0, lastBuiltIn = "0";
+function updateTime() {
+  $("seek").value = t;
+  $("elapsed").textContent = t.toFixed(2) + " / " + player.duration.toFixed(2) + " 秒";
+}
+$("seek").oninput = () => {
+  pause(true);
+  t = +$("seek").value;
+  dirty = true;
+};
 let style = 1;
 group("style", (i) => (style = i));
 function pause(v) {
@@ -148,8 +164,16 @@ function pause(v) {
 }
 $("pause").onclick = () => pause(!paused);
 $("motion").onchange = () => {
-  $("style").hidden = motion() < 6;
-  $("face").options[0].text = motion() >= 6 ? "自動（アイドル）" : "通常";
+  const playingFile = motion() === 8;
+  const idol = motion() === 6 || motion() === 7;
+  player?.stop();
+  if (playingFile) player.start();
+  else lastBuiltIn = $("motion").value;
+  $("vrmaBar").hidden = !playingFile;
+  $("face").disabled = playingFile;
+  $("style").hidden = !idol;
+  $("face").options[0].text = idol ? "自動（アイドル）" : "通常";
+  $("motionMessage").textContent = "";
   if (view === 4) fit(view);
   pause(false);
   t = 0;
@@ -161,6 +185,7 @@ let gait,
   phase = 0;
 function advance(dt) {
   t += dt;
+  if (motion() === 8) t = player.duration ? t % player.duration : 0;
   if (![3, 4].includes(motion())) return;
   phase = (phase + (dt * 30) / (motion() === 4 ? 20 : 32)) % 1;
 }
@@ -173,6 +198,12 @@ $("step").onclick = () => {
   dirty = false;
 };
 function pose(dt) {
+  if (motion() === 8) {
+    player.sample(t);
+    updateTime();
+    vrm.update(dt);
+    return;
+  }
   const m = motion(),
     hum = vrm.humanoid,
     sin = Math.sin;
@@ -230,7 +261,27 @@ function pose(dt) {
 }
 const finish = createFinish(renderer);
 function draw() {
-  renderer.render(scene, cam);
+  if (inspector) inspector.draw(renderModel);
+  else renderModel();
+}
+function renderView() {
+  if (!inspector?.wire) return renderer.render(scene, cam);
+  // Override meshes only, so the bone overlay retains its colors.
+  try {
+    for (const item of modelMeshes) {
+      item.previous = item.mesh.material;
+      item.mesh.material = inspector.wire;
+    }
+    renderer.render(scene, cam);
+  } finally {
+    for (const item of modelMeshes) {
+      item.mesh.material = item.previous;
+      item.previous = null;
+    }
+  }
+}
+function renderModel() {
+  renderView();
   if (vrm) finish(+$("postfx").value, +$("strength").value);
 }
 let last = 0;
@@ -250,12 +301,7 @@ function frame(ms) {
   dirty = false;
 }
 requestAnimationFrame(frame);
-async function load(name, get) {
-  let id = ++serial;
-  $("notice").textContent = "読み込み中…";
-  try {
-    if (!/\.vrm$/i.test(name)) throw Error("VRM ファイルを選択してください");
-    let data = await get();
+function parseModel(data) {
     const loader = new GLTFLoader(
       new T.LoadingManager().setURLModifier((u) => {
         if (!/^(blob:|data:)/i.test(u)) throw Error("外部参照を含むモデルです");
@@ -263,7 +309,17 @@ async function load(name, get) {
       }),
     );
     loader.register((p) => new VRMLoaderPlugin(p));
-    const gltf = await loader.parseAsync(data, ""),
+    return loader.parseAsync(data, "");
+}
+async function load(name, get, animationFile) {
+  let id = ++serial;
+  ++motionRequest;
+  $("motionMessage").textContent = "";
+  $("notice").textContent = "読み込み中…";
+  try {
+    if (!/\.vrm$/i.test(name)) throw Error("VRM ファイルを選択してください");
+    let data = await get();
+    const gltf = await parseModel(data),
       v = gltf.userData.vrm;
     if (!v?.humanoid) throw Error("VRM 0.x / 1.0 を選択してください");
     if (id !== serial) {
@@ -275,8 +331,11 @@ async function load(name, get) {
     const bounds = new T.Box3().setFromObject(v.scene, true);
     if (!(bounds.max.y > bounds.min.y))
       throw Error("表示できるメッシュがありません");
+
     if (vrm) {
       prefs = snapshot();
+      inspector?.dispose();
+      player?.stop();
       scene.remove(vrm.scene);
       VRMUtils.deepDispose(vrm.scene);
     }
@@ -285,13 +344,30 @@ async function load(name, get) {
     v.humanoid.getRawBoneNode("head").getWorldPosition(head);
     scene.add(v.scene);
     let count = 0;
+    const materials = new Set(), meshes = [], bones = new Set();
     v.scene.traverse((o) => {
       if (o.isMesh) {
         o.frustumCulled = false;
         count += (o.geometry.index || o.geometry.attributes.position).count / 3;
+        // Count source material IDs, excluding generated MToon outlines.
+        const ref = gltf.parser.associations.get(o);
+        const primitive =
+          gltf.parser.json.meshes[ref?.meshes]?.primitives[ref?.primitives];
+        if (primitive?.material != null) materials.add(primitive.material);
+        const id = primitive?.material ?? -1;
+        const meshId = ref?.meshes ?? o.uuid;
+        meshes.push({mesh:o, id, meshId,
+          name:gltf.parser.json.materials?.[id]?.name || (id < 0 ? "標準" : "Material "+id),
+          meshName:gltf.parser.json.meshes?.[meshId]?.name || o.name || "Mesh "+meshes.length});
+        if (o.skeleton) for (const bone of o.skeleton.bones) bones.add(bone);
       }
     });
     $("name").textContent = name;
+    $("name").title = name;
+    $("quick").hidden = $("tabs").hidden = false;
+    $("quick").textContent = Math.round(count).toLocaleString()+" △　"+
+      materials.size+" マテリアル　"+(data.byteLength/1048576).toFixed(1)+" MB";
+    $("quick").title = $("quick").textContent;
     post("title:" + name);
     $("tag").textContent =
       "VRM " + (v.meta.metaVersion === "0" ? "0.x" : "1.0");
@@ -302,10 +378,19 @@ async function load(name, get) {
         " △　" +
         (data.byteLength / 1048576).toFixed(1) +
         " MB",
+      "マテリアル数　" + materials.size.toLocaleString(),
+      "ボーン数　" + bones.size.toLocaleString(),
+      "VRM 表情　" + (v.expressionManager?.expressions.length ?? 0),
     ]
       .filter(Boolean)
       .join("\n");
     $("info").style.whiteSpace = "pre-line";
+    showCluster($("cluster"), gltf.parser, Math.round(count), materials, data.byteLength);
+    showRanks($("vrchat"), gltf.parser.json, Math.round(count), bones.size);
+    $("rankJump").hidden = $("clusterJump").hidden = false;
+    modelMeshes = meshes;
+    inspector = createInspector(v, scene, meshes, () => {dirty=true;});
+    if (!$("inspectPane").hidden) inspector.open();
     $("face").length = 1;
     $("face").selectedIndex = 0;
     for (let e of v.expressionManager?.expressions || []) {
@@ -325,8 +410,21 @@ async function load(name, get) {
       );
     }
     gait = gaitRig(v, box);
+    if (external) {
+      try {
+        player = bindMotion(external, v);
+        if (motion() === 8) player.start();
+      } catch {
+        external = player = null;
+        $("motion").value = lastBuiltIn;
+        $("externalMotion").remove();
+        $("motion").onchange();
+        $("motionMessage").textContent = "このモデルにはVRMAを適用できません";
+      }
+    }
     applyPose(prefs);
     $("notice").textContent = "";
+    if (animationFile) openMotion(animationFile);
   } catch (e) {
     if (id === serial) {
       $("notice").textContent =
@@ -336,12 +434,53 @@ async function load(name, get) {
   }
 }
 $("notice").onclick = $("open").onclick = () => $("file").click();
-function read(f) {
-  if (f) load(f.name, () => f.arrayBuffer());
+async function openMotion(file) {
+  if (!vrm) {
+    $("notice").textContent = "先に VRM モデルを開いてください。VRMA と一緒にドロップすることもできます。";
+    return;
+  }
+  const request = ++motionRequest;
+  $("motionMessage").textContent = "VRMA を読み込み中…";
+  try {
+    const animation = await parseMotion(await file.arrayBuffer());
+    if (request !== motionRequest) return;
+    const next = bindMotion(animation, vrm);
+    player?.stop();
+    external = animation;
+    player = next;
+    if (!$("externalMotion")) {
+      const option = new Option("VRMA（読み込み済み）", "8");
+      option.id = "externalMotion";
+      $("motion").add(option);
+    }
+    $("motionName").textContent = file.name;
+    $("seek").max = player.duration || 1;
+    $("seek").disabled = !player.duration;
+    $("motion").value = "8";
+    $("face").selectedIndex = 0;
+    $("motion").onchange();
+    $("notice").textContent = "";
+    showPane(0);
+    $("vrmaBar").scrollIntoView({block: "nearest"});
+  } catch (error) {
+    if (request === motionRequest) {
+      showPane(0);
+      $("motionMessage").textContent = "VRMA を開けませんでした。" + error.message;
+      $("motionMessage").scrollIntoView({block: "nearest"});
+    }
+  }
 }
-$("file").onchange = (e) => {
-  read(e.target.files[0]);
-  e.target.value = "";
+function read(files) {
+  const model = [...files].find(f => /\.vrm$/i.test(f.name));
+  const animation = [...files].find(f => /\.vrma$/i.test(f.name));
+  if (model) load(model.name, () => model.arrayBuffer(), animation);
+  else if (animation) openMotion(animation);
+  else if (files.length) $("notice").textContent = "VRM または VRMA を選択してください";
+}
+$("openMotion").onclick = () => $("motionFile").click();
+for (const input of [$("file"), $("motionFile")]) input.onchange = () => {
+  read(input.files);
+  input.value = "";
 };
 window.ondragover = (e) => {
   e.preventDefault();
@@ -351,9 +490,10 @@ window.ondragleave = () => (document.body.className = "");
 window.ondrop = (e) => {
   e.preventDefault();
   document.body.className = "";
-  read(e.dataTransfer.files[0]);
+  read(e.dataTransfer.files);
 };
 window.onkeydown = (e) => {
+  if (e.target.matches("input,textarea")) return;
   if (e.ctrlKey && e.key === "o") $("open").click();
   else if (e.code === "Space" && e.target.tagName !== "SELECT")
     $("pause").click();
@@ -398,6 +538,11 @@ function snapshot() {
   };
   for (const k of ["angle", "power", "motion", "rate", "postfx", "strength"])
     state[k] = $(k).value;
+  if (motion() === 8) {
+    state.motion = lastBuiltIn;
+    state.paused = false;
+    state.t = 0;
+  }
   if (vrm && (custom || ctl.autoRotate)) {
     const h = box.max.y - box.min.y,
       anchor = view === 1 || view === 4 ? head : box.getCenter(new T.Vector3());
@@ -482,6 +627,7 @@ $("postfx").onchange = effect;
 $("strength").oninput = effect;
 $("reset").onclick = () => {
   prefs = {};
+  inspector?.reset();
   applyControls(prefs);
   if (vrm) applyPose(prefs);
   save();
@@ -495,7 +641,7 @@ renderer.domElement.addEventListener("pointermove", (e) => {
 });
 for (const ev of ["click", "input", "change"])
   document.addEventListener(ev, (e) => {
-    if (e.isTrusted && e.target.closest("aside")) save();
+    if (e.isTrusted && e.target.closest("#controlPane")) save();
   });
 window.addEventListener("keydown", (e) => {
   if (e.code === "Space" || e.key === "Home") save();
@@ -503,11 +649,32 @@ window.addEventListener("keydown", (e) => {
 applyControls(prefs);
 ready = true;
 
-$("graphics").onclick = () =>
+function showPane(i) {
+  ["controlPane","inspectPane","infoPane"].forEach((id,index)=>{
+    $(id).hidden=index!==i;
+    const tab=$("tabs").children[index];
+    tab.classList.toggle("on",index===i);
+    tab.setAttribute("aria-pressed",String(index===i));
+  });
+  if (i===1) inspector?.open();
+  document.querySelector("aside").scrollTop=0;
+}
+group("tabs",showPane);
+$("graphics").onclick = () => {
+  showPane(0);
   $("quality").parentElement.scrollIntoView({
     block: "center",
     behavior: "smooth",
   });
+};
+$("clusterJump").onclick = () => {
+  showPane(2);
+  $("cluster").scrollIntoView({block:"start"});
+};
+$("rankJump").onclick = () => {
+  showPane(2);
+  $("vrchat").scrollIntoView({block:"start"});
+};
 
 function dismissWelcome() {
   $("welcome").hidden = true;

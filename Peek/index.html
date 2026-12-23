@@ -5,6 +5,8 @@
     content="default-src 'self'; img-src blob: data: 'self'; style-src 'unsafe-inline'; connect-src 'self' blob: data:; worker-src blob:"
   />
   <style>
+    [hidden] { display: none !important }
+    button:disabled { opacity:.5; cursor:default }
     * {
       box-sizing: border-box;
     }
@@ -35,13 +37,39 @@
       font-size: 18px;
       letter-spacing: -0.6px;
     }
-    #name {
+    #identity {
       margin-left: 14px;
+      min-width:0;
+      flex:1;
+    }
+    #name, #quick {
+      display:block;
       overflow: hidden;
       white-space: nowrap;
       text-overflow: ellipsis;
       color: #606077;
-      flex: 1;
+    }
+    #quick { margin-top:2px; font-size:12px; color:#68559b; font-variant-numeric:tabular-nums }
+    #tabs { position:sticky; top:0; background:white; padding:10px 0; z-index:3; border-bottom:1px solid #dedee9 }
+    aside { scroll-padding-top:60px }
+    #inspectPane section { gap:7px; padding:10px 0 }
+    #inspectPane small { color:#655f78; line-height:1.55 }
+    #inspectPane input[type=search] { width:100%; padding:7px; border:1px solid #dedee8; border-radius:7px }
+    #inspectPane button { font-size:12px }
+    #inspectPane .row { gap:4px }
+    #inspectPane input[type=range] { display:block; width:100%; margin-top:6px }
+    #inspectList > div { padding:9px 0; border-top:1px solid #efedf6; font-size:12px }
+    #inspectList label { align-items:center; gap:6px; justify-content:flex-start; overflow-wrap:anywhere }
+    #inspectList span { flex:1; min-width:0; user-select:text }
+    #inspectList button { font-size:11px; padding:3px 6px; border-radius:6px }
+    #inspectList output { min-width:32px; text-align:right }
+    #inspectList .active { color:#5537c4; font-weight:600 }
+    #info { color:#514e68; user-select:text }
+    @media(max-width:850px) {
+      header { padding:0 10px; gap:5px }
+      header button { padding:7px }
+      #identity { margin-left:2px }
+      header strong { display:none }
     }
     #tag {
       background: #eeeaff;
@@ -177,6 +205,41 @@
       line-height: 1.9;
       overflow-wrap: anywhere;
     }
+    #cluster[hidden] { display: none }
+    #cluster { font-size: 12px; line-height: 1.65; gap: 8px }
+    #clusterSummary {
+      color: #5534bf;
+      background: #f2efff;
+      padding: 7px 9px;
+      border-radius: 8px;
+      font-weight: 600;
+    }
+    #cluster table { border-collapse: collapse; text-align: center; font-size: 12px }
+    #cluster td, #cluster th { padding: 4px 0; border-bottom: 1px solid #e8e8f0 }
+    #cluster th, #cluster small { color: #65657b }
+    #cluster .caution { color: #994408; background: #fff4e5 }
+    #clusterNotes { white-space: pre-line; overflow-wrap: anywhere }
+    #vrchat { gap:8px; font-size:12px; line-height:1.55 }
+    #vrchat small { color:#645f79 }
+    #rankCards { display:grid; grid-template-columns:1fr 1.2fr; gap:5px }
+    #rankCards div { text-align:center; background:#f5f4fa; border-radius:8px; padding:6px 0 }
+    #rankCards span { font-size:11px }
+    #rankCards strong { display:block; font-size:14px; letter-spacing:0 }
+    #vrchat [data-rank="0"], #vrchat [data-rank="1"] { color:#006a50 }
+    #vrchat [data-rank="2"] { color:#815400 }
+    #vrchat [data-rank="3"] { color:#a34300 }
+    #vrchat [data-rank="4"] { color:#b72a4e }
+    #vrchat summary { cursor:pointer; color:#5638bc; font-weight:600 }
+    #vrchat table { margin:8px 0; width:100%; border-collapse:collapse; font-size:11px; text-align:center }
+    #vrchat td { padding:4px 0; border-top:1px solid #e8e8f0; font-weight:600 }
+    #vrchat td:first-child { text-align:left; font-weight:400; color:#645f79 }
+    #vrchat td b { display:block; font-size:12px; color:#29293c }
+    #rankHint { white-space:pre-line; margin-bottom:8px }
+    #rankHint:empty { display:none }
+    #mobileDisplay { color:#8b4507; background:#fff4e6; border-radius:8px; padding:7px 9px }
+    #mobileDisplay:empty { display:none }
+    #mobileUpload { border-left:3px solid #a898e5; padding-left:9px }
+    #mobileUpload b { font-size:12px; display:block; margin-bottom:3px }
     @media (max-height: 710px) {
       section {
         gap: 8px;
@@ -186,6 +249,12 @@
     #style[hidden] {
       display: none;
     }
+    #motion { min-width: 0; width: 100%; text-overflow: ellipsis }
+    #vrmaBar:not([hidden]) { display: grid; gap: 6px }
+    #vrmaBar small { overflow-wrap: anywhere; color: #57469a }
+    #seek { width: 100% }
+    #motionMessage { color: #974505; overflow-wrap: anywhere }
+    #motionMessage:empty { display: none }
     #view {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -219,21 +288,26 @@
       <rect width="32" height="32" fill="#6745df" rx="9" />
       <path d="M6 8L15 25H18L26 8H21L16.5 18L11 8Z" fill="white" />
       <circle cx="16" cy="8" r="2" fill="#90ffe0" /></svg
-    ><strong>VRM Peek</strong><span id="name"></span><span id="tag"></span
-    ><button id="graphics">画質</button><button id="open">＋　開く</button
-    ><input hidden id="file" type="file" accept=".vrm" />
+    ><strong>VRM Pippi</strong><div id="identity"><span id="name"></span><small id="quick" hidden></small></div><span id="tag"></span
+    ><button id="rankJump" hidden>VRChat目安</button><button id="clusterJump" hidden>cluster目安</button>
+    <button id="graphics">画質</button><button id="open">＋　開く</button
+    ><input hidden id="file" type="file" accept=".vrm,.vrma" multiple />
   </header>
   <main>
     <div id="notice">
       <strong>VRM をここにドロップ</strong
-      ><br />クリックしてファイルを選択<br /><small>VRM 0.x　/　VRM 1.0</small>
+      ><br />クリックしてファイルを選択<br /><small>VRM 0.x　/　VRM 1.0<br />VRMA も一緒にドロップできます</small>
     </div>
     <footer>左ドラッグで回転　 右で移動　 ホイールで拡大</footer>
   </main>
   <aside>
+    <nav class="row" id="tabs" hidden aria-label="パネル">
+      <button class="on">操作</button><button>チェック</button><button>情報</button>
+    </nav>
+    <div id="controlPane">
     <div id="welcome" hidden>
       <b>ダブルクリックで開く</b>
-      <p>Windows の設定で「.vrm」の既定のアプリに VRM Peek を指定できます。</p>
+      <p>Windows の設定で「.vrm」の既定のアプリに VRM Pippi を指定できます。</p>
       <button id="chooseDefault" class="on">既定のアプリを設定</button>
       <button id="later">あとで</button>
     </div>
@@ -270,6 +344,14 @@
         <option value="4">その場で小走り</option>
         <option value="5">T ポーズ</option>
       </select>
+      <button id="openMotion" title="VRMAをドロップしても読み込めます">＋　VRMA を開く</button>
+      <input hidden id="motionFile" type="file" accept=".vrma" />
+      <small id="motionMessage" role="status"></small>
+      <div id="vrmaBar" hidden>
+        <small id="motionName"></small>
+        <label for="seek">再生位置 <output id="elapsed"></output></label>
+        <input id="seek" type="range" min="0" max="1" step="any" value="0" />
+      </div>
       <div class="row" id="style" hidden>
         <button>おっとり</button><button class="on">王道</button
         ><button>元気</button>
@@ -311,9 +393,70 @@
     </section>
     <section><b>Windows との連携</b>
       <button id="defaults">既定のアプリを設定</button>
-      <small>Windows の設定で .vrm に VRM Peek を指定します。</small>
+      <small>Windows の設定で .vrm に VRM Pippi を指定します。</small>
     </section>
+    </div>
+    <div id="inspectPane" hidden>
+      <section>
+        <div class="row">
+          <button id="bones" aria-pressed="false">ボーン</button>
+          <button id="wire" aria-pressed="false">ワイヤーフレーム</button>
+        </div>
+        <small>チェックはプレビュー専用です。</small>
+        <button id="clearInspect">チェックをすべて解除</button>
+      </section>
+      <section>
+        <select id="inspectKind" aria-label="確認項目">
+          <option value="mat">マテリアル</option>
+          <option value="expression">VRM 表情</option>
+          <option value="morph">ブレンドシェイプ</option>
+        </select>
+        <small id="inspectHint"></small>
+        <input type="search" id="inspectSearch" placeholder="名前で絞り込み" aria-label="名前で絞り込み">
+        <div class="row">
+          <button id="inspectAll"></button>
+          <button id="inspectActive">変更分のみ</button>
+        </div>
+        <div class="row" id="inspectPages">
+          <button id="inspectPrev">前へ</button><small id="inspectCount"></small><button id="inspectNext">次へ</button>
+        </div>
+        <div id="inspectList"></div>
+      </section>
+    </div>
+    <div id="infoPane" hidden>
     <section><b>モデル情報</b><small id="info">ファイル未選択</small></section>
+    <section id="vrchat">
+      <b>VRChat ランク予想</b>
+      <div id="rankCards"></div>
+      <small>VRMの構成を維持した場合の5項目による非公式の目安です。</small>
+      <div id="mobileDisplay"></div>
+      <div id="mobileUpload">
+        <b>Android・Quest のアップロード</b>
+        <strong style="font-size:12px;color:#5638bc;letter-spacing:0">SDK で要確認</strong><br>
+        ビルド後の圧縮サイズが 10 MB、または展開後が 40 MB を超えるとアップロードできません。VRM の容量からは判定できません。
+      </div>
+      <details>
+        <summary>項目別ランクと改善の目安</summary>
+        <table>
+          <thead><tr><th>項目</th><th>PC</th><th>モバイル</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div id="rankHint"></div>
+        <small>素材スロットは同じ素材も割り当てごとに数えます。Quest はモバイル基準です。</small>
+      </details>
+      <small>2026/12/23 確認。テクスチャメモリや PhysBones などは未評価です。変換後に VRChat SDK で確認してください。</small>
+    </section>
+    <section id="cluster" hidden>
+      <b>cluster での表示目安</b>
+      <div id="clusterSummary"></div>
+      <table>
+        <thead><tr><th>画質</th><th>形状</th><th>テクスチャ</th></tr></thead>
+        <tbody id="clusterRows"></tbody>
+      </table>
+      <div id="clusterNotes"></div>
+      <small>2026/12/23 確認の公式仕様に基づく非公式の目安です。全条件は確認しておらず、アップロードや実際の見え方は保証できません。</small>
+    </section>
+    </div>
   </aside>
   <script src="app.js"></script>
 </html>

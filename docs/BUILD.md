@@ -21,7 +21,7 @@ Windows x64、PowerShell 7、Node.js 22 と npm、.NET 10 SDK を使用します
 
 アプリ本体の出力先は `dist/framework-dependent` と `dist/self-contained` です。WebView2 Runtime は両方とも別途必要です。前者は .NET 10 Desktop Runtime も必要です。
 
-セットアップの生成には [NSIS](https://nsis.sourceforge.io/) 3.13 を使用しています。標準パス以外では `-MakeNSIS 'C:\Tools\NSIS\makensis.exe'` で指定します。既定の同梱ランタイムは 10.0.16 です。更新時は `-RuntimeVersion` でバージョンを指定できます。出力は `dist/VRMPeek-<バージョン>-Setup-x64.exe` と同名の `.sha256` です。署名する場合は署名後にハッシュを再生成してください。
+セットアップの生成には [NSIS](https://nsis.sourceforge.io/) 3.13 を使用しています。標準パス以外では `-MakeNSIS 'C:\Tools\NSIS\makensis.exe'` で指定します。既定の同梱ランタイムは 10.0.16 です。更新時は `-RuntimeVersion` でバージョンを指定できます。出力は `dist/VRMPippi-<バージョン>-Setup-x64.exe` と同名の `.sha256` です。署名する場合は署名後にハッシュを再生成してください。
 
 検証時は `./installer/build.ps1 -QA` で別のインストール先、登録名、拡張子（`.vrmpeekqa`）を使う検証用セットアップを生成できます。アプリ本体と設定保存先は共通です。検証用の Setup-QA.exe は公開対象に含めません。
 
@@ -31,6 +31,8 @@ Windows x64、PowerShell 7、Node.js 22 と npm、.NET 10 SDK を使用します
 4. ビルドスクリプトが各パッケージのライセンスと通知を照合し、配布フォルダへコピーします。依存更新時は `./build.ps1 -RefreshNotices` を実行し、差分と利用条件を確認してからコミットします。
 
 ## リリース前の確認
+
+v0.2.0 で表示名を VRM Peek から VRM Pippi に変更しました。上書き更新のため、NSIS の ID、ProgID、実行ファイル名、設定フォルダー、WebView2 のオリジンと保存キーは維持しています。旧版と新版の QA セットアップを順に実行し、スタートメニューの切り替え、登録コマンド、アンインストール項目が一つだけ残ることを確認します。
 
 - 最新のサポート対象 .NET 10 SDK でクリーンビルドし、同梱ランタイムと依存パッケージの更新状況を確認する。
 - VRM 0.x と 1.0 で、ファイル選択、ドロップ、空白や日本語を含むパスの起動引数を確認する。

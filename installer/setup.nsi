@@ -5,19 +5,22 @@ SetCompressor /SOLID zlib
 !include "MUI2.nsh"
 !include "x64.nsh"
 !include "WinVer.nsh"
+!include "Win\COM.nsh"
 
 !define PAYLOAD "..\dist\self-contained"
 !define WEBVIEW "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 !ifdef QA
   !define ID "VRMPeekSetupQA"
-  !define TITLE "VRM Peek Setup QA"
+  !define TITLE "VRM Pippi Setup QA"
+  !define OLD_TITLE "VRM Peek Setup QA"
   !define EXT ".vrmpeekqa"
   OutFile "..\dist\Setup-QA.exe"
 !else
   !define ID "VRMPeek"
-  !define TITLE "VRM Peek"
+  !define TITLE "VRM Pippi"
+  !define OLD_TITLE "VRM Peek"
   !define EXT ".vrm"
-  OutFile "..\dist\VRMPeek-${VERSION}-Setup-x64.exe"
+  OutFile "..\dist\VRMPippi-${VERSION}-Setup-x64.exe"
 !endif
 !define PROG "${ID}.Avatar"
 !define CAP "Software\${ID}\Capabilities"
@@ -35,12 +38,12 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !define MUI_UNICON "..\Peek\peek.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "${TITLE} ${VERSION} へようこそ"
-!define MUI_WELCOMEPAGE_TEXT "このユーザー向けに VRM Peek をインストールし、スタートメニューに追加します。$\r$\n$\r$\n更新の場合は、先に VRM Peek を閉じてください。$\r$\n$\r$\nVRM ファイルの既定アプリは、インストール後にご自身で選択できます。"
+!define MUI_WELCOMEPAGE_TEXT "このユーザー向けに VRM Pippi をインストールします。$\r$\n$\r$\nVRM Peek からの更新は、旧版を閉じてそのまま進めてください。アンインストールは不要です。$\r$\n$\r$\n設定は引き継がれ、Windows の既定アプリは変更されません。"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\VRMPeek.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "VRM Peek を起動する"
-!define MUI_FINISHPAGE_TEXT "インストールが完了しました。$\r$\n$\r$\nダブルクリックで開くには、VRM Peek の「既定のアプリを設定」から Windows の設定を開き、.vrm に VRM Peek を指定してください。"
+!define MUI_FINISHPAGE_RUN_TEXT "VRM Pippi を起動する"
+!define MUI_FINISHPAGE_TEXT "インストールが完了しました。$\r$\n$\r$\n旧版で関連付け済みの場合は、そのままお使いいただけます。初めて関連付ける場合は、VRM Pippi の「既定のアプリを設定」から .vrm に VRM Pippi を指定してください。"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -50,13 +53,35 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
   IfFileExists "$INSTDIR\VRMPeek.exe" 0 unlocked
   System::Call 'kernel32::CreateFileW(w "$INSTDIR\VRMPeek.exe",i 0x40000000,i 0,p 0,i 3,i 0,p 0)p.r0'
   ${If} $0 == -1
-    MessageBox MB_OK|MB_ICONEXCLAMATION "VRM Peek を閉じてから、もう一度お試しください。" /SD IDOK
+    MessageBox MB_OK|MB_ICONEXCLAMATION "VRM Pippi または旧版の VRM Peek を閉じてから、もう一度お試しください。" /SD IDOK
     SetErrorLevel 32
     Quit
   ${EndIf}
   System::Call 'kernel32::CloseHandle(p r0)'
   unlocked:
 !macroend
+
+; Only retire the legacy shortcut when it actually targets this installation.
+Function RetireOldShortcut
+  IfFileExists "$SMPROGRAMS\${OLD_TITLE}.lnk" 0 done
+  !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ""
+  ${If} $0 P<> 0
+    ${IUnknown::QueryInterface} $0 '("${IID_IPersistFile}",.r1)'
+    ${If} $1 P<> 0
+      ${IPersistFile::Load} $1 '("$SMPROGRAMS\${OLD_TITLE}.lnk",0).r2'
+      ${If} $2 = 0
+        ${IShellLink::GetPath} $0 '(.r3,${NSIS_MAX_STRLEN},0,0).r2'
+        ${If} $2 = 0
+        ${AndIf} $3 == "$INSTDIR\VRMPeek.exe"
+          Delete "$SMPROGRAMS\${OLD_TITLE}.lnk"
+        ${EndIf}
+      ${EndIf}
+      ${IUnknown::Release} $1 ""
+    ${EndIf}
+    ${IUnknown::Release} $0 ""
+  ${EndIf}
+  done:
+FunctionEnd
 
 Function .onInit
   ${IfNot} ${IsNativeAMD64}
@@ -82,6 +107,18 @@ Function .onInit
     Quit
   ${EndIf}
   SetRegView 64
+  ReadRegStr $0 HKCU "${ARP}" "Publisher"
+  ReadRegStr $1 HKCU "${ARP}" "InstallLocation"
+  ${If} $0 != ""
+  ${OrIf} $1 != ""
+  ${OrIf} ${FileExists} "$INSTDIR\VRMPeek.exe"
+    ${If} $0 != "ishiki-emo"
+    ${OrIf} $1 != "$INSTDIR"
+      MessageBox MB_OK|MB_ICONSTOP "インストール先に別のアプリがある可能性があります。上書きせずに終了します。$\r$\n$INSTDIR" /SD IDOK
+      SetErrorLevel 5
+      Quit
+    ${EndIf}
+  ${EndIf}
   !insertmacro CheckClosed
 FunctionEnd
 
@@ -97,7 +134,10 @@ Section
   File "${PAYLOAD}\Microsoft.NETCore.App.Runtime.win-x64-THIRD-PARTY-NOTICES.TXT"
   File "${PAYLOAD}\Microsoft.WindowsDesktop.App.Runtime.win-x64-LICENSE"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
+  ClearErrors
   CreateShortcut "$SMPROGRAMS\${TITLE}.lnk" "$INSTDIR\VRMPeek.exe"
+  IfErrors +2
+  Call RetireOldShortcut
   WriteRegStr HKCU "Software\Classes\${PROG}" "" "VRM Avatar"
   WriteRegStr HKCU "Software\Classes\${PROG}" "FriendlyTypeName" "VRM Avatar"
   WriteRegStr HKCU "Software\Classes\${PROG}\DefaultIcon" "" '"$INSTDIR\VRMPeek.exe",0'

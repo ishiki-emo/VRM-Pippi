@@ -21,7 +21,7 @@ try {
     $size = [math]::Ceiling((Get-ChildItem $payload -File | Where-Object Extension -ne '.xml' | Measure-Object Length -Sum).Sum/1KB) + 128
     if ($size -lt 1024) { throw 'Invalid payload size' }
     $params = @('/INPUTCHARSET','UTF8',"/DVERSION=$version","/DSIZE_KB=$size")
-    $file = "VRMPeek-$version-Setup-x64.exe"
+    $file = "VRMPippi-$version-Setup-x64.exe"
     if ($QA) { $params += '/DQA'; $file = 'Setup-QA.exe' }
     & $compiler /V2 @params installer/setup.nsi
     if ($LASTEXITCODE -ne 0) { throw 'NSIS compilation failed' }

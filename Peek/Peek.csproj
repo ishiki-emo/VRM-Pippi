@@ -3,9 +3,14 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
+    <Product>VRM Pippi</Product>
+    <AssemblyTitle>VRM Pippi</AssemblyTitle>
+    <Company>ishiki-emo</Company>
+    <Description>VRM Pippi</Description>
     <PublishSingleFile>true</PublishSingleFile>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- Keep the installed executable path used by v0.1.0 file associations. -->
     <AssemblyName>VRMPeek</AssemblyName>
     <ApplicationIcon>peek.ico</ApplicationIcon>
     <Nullable>enable</Nullable>

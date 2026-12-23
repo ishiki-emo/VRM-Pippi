@@ -19,7 +19,7 @@ class Viewer : Form
     const string root = "https://peek.invalid/";
     Viewer(string? path)
     {
-        Text = "VRM Peek"; Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Text = "VRM Pippi"; Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1050, 762); MinimumSize = new Size(720, 540);
         var settingsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VrmPeek");
@@ -106,17 +106,16 @@ class Viewer : Form
                         }
                         catch (Exception)
                         {
-                            MessageBox.Show(this, "Windows の「設定」→「アプリ」→「既定のアプリ」で .vrm を検索してください。", "VRM Peek");
+                            MessageBox.Show(this, "Windows の「設定」→「アプリ」→「既定のアプリ」で .vrm を検索してください。", "VRM Pippi");
                         }
                         return;
                     }
+                    if (msg.StartsWith("title:")) Text = Path.GetFileName(msg.Substring(6)) + "  —  VRM Pippi";
                     if (msg == "ready" && path != null) core.PostWebMessageAsString(Path.GetFileName(path));
-                    if (msg.StartsWith("title:")) Text = msg.Substring(6) + "  —  VRM Peek";
-
                 };
                 core.Navigate(root);
             }
-            catch (Exception ex) { MessageBox.Show(ex.Message, "VRM Peek"); Close(); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "VRM Pippi"); Close(); }
         };
     }
 }
