@@ -26,6 +26,7 @@ SetCompressor /SOLID zlib
 !define CAP "Software\${ID}\Capabilities"
 !define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\${ID}"
 !define HOME "$LOCALAPPDATA\Programs\${ID}"
+!include "explorer.nsh"
 Name "${TITLE}"
 InstallDir "${HOME}"
 VIProductVersion "${VERSION}.0"
@@ -40,6 +41,10 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !define MUI_WELCOMEPAGE_TITLE "${TITLE} ${VERSION} へようこそ"
 !define MUI_WELCOMEPAGE_TEXT "このユーザー向けに VRM Pippi をインストールします。$\r$\n$\r$\nVRM Peek からの更新は、旧版を閉じてそのまま進めてください。アンインストールは不要です。$\r$\n$\r$\n設定は引き継がれ、Windows の既定アプリは変更されません。"
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_PAGE_HEADER_TEXT "エクスプローラー連携の選択"
+!define MUI_PAGE_HEADER_SUBTEXT "必要な機能を選択してください。後から同じセットアップで変更できます。"
+!define MUI_COMPONENTSPAGE_TEXT_TOP "チェックを外した機能は解除されます。他のアプリが登録済みの項目は選択できません。"
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\VRMPeek.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "VRM Pippi を起動する"
@@ -120,9 +125,11 @@ Function .onInit
     ${EndIf}
   ${EndIf}
   !insertmacro CheckClosed
+  Call InitChoices
 FunctionEnd
 
-Section
+Section "VRM Pippi 本体（必須）" Viewer
+  SectionIn RO
   SetOutPath "$INSTDIR"
   SetOverwrite on
   File "${PAYLOAD}\VRMPeek.exe"
@@ -158,8 +165,9 @@ Section
   WriteRegDWORD HKCU "${ARP}" "NoModify" 1
   WriteRegDWORD HKCU "${ARP}" "NoRepair" 1
   WriteRegDWORD HKCU "${ARP}" "EstimatedSize" ${SIZE_KB}
-  System::Call 'shell32::SHChangeNotify(i 0x08000000,i 0,p 0,p 0)'
 SectionEnd
+
+!include "components.nsh"
 
 Function un.onInit
   SetShellVarContext current
@@ -171,12 +179,18 @@ Function un.onInit
 FunctionEnd
 
 Section "Uninstall"
+  !insertmacro RemoveIntegration
   Delete "$SMPROGRAMS\${TITLE}.lnk"
   DeleteRegValue HKCU "Software\RegisteredApplications" "${ID}"
   DeleteRegValue HKCU "Software\Classes\${EXT}\OpenWithProgids" "${PROG}"
   DeleteRegKey /ifempty HKCU "Software\Classes\${EXT}\OpenWithProgids"
   DeleteRegKey /ifempty HKCU "Software\Classes\${EXT}"
-  DeleteRegKey HKCU "Software\Classes\${PROG}"
+  DeleteRegKey HKCU "Software\Classes\${PROG}\shell\open"
+  DeleteRegKey /ifempty HKCU "Software\Classes\${PROG}\shell"
+  DeleteRegKey HKCU "Software\Classes\${PROG}\DefaultIcon"
+  DeleteRegValue HKCU "Software\Classes\${PROG}" "FriendlyTypeName"
+  DeleteRegValue HKCU "Software\Classes\${PROG}" ""
+  DeleteRegKey /ifempty HKCU "Software\Classes\${PROG}"
   DeleteRegKey HKCU "${CAP}"
   DeleteRegKey /ifempty HKCU "Software\${ID}"
   DeleteRegKey HKCU "${ARP}"

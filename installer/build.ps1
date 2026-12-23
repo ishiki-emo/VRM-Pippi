@@ -14,6 +14,9 @@ try {
         throw 'Check project and npm versions.'
     }
     ./build.ps1 -SelfContained -RuntimeVersion $RuntimeVersion
+    $nativeMode = if ($QA) { 'qa' } else { 'release' }
+    & ./explorer/build.cmd $nativeMode
+    if ($LASTEXITCODE -ne 0) { throw 'Explorer integration build failed' }
     $payload = 'dist/self-contained'
     $manifest = Get-Content Peek/bin/Release/net10.0-windows/win-x64/VRMPeek.runtimeconfig.json -Raw | ConvertFrom-Json
     $frameworks = $manifest.runtimeOptions.includedFrameworks
