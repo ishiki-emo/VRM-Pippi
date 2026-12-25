@@ -52,6 +52,8 @@ class Viewer : Form
         ResizeEnd += SaveWindow; FormClosing += SaveWindow;
 
         Controls.Add(web);
+        FileStream? activeModel = null;
+        FormClosed += (_, _) => activeModel?.Dispose();
         Shown += async (_, _) =>
         {
             try
@@ -83,17 +85,48 @@ class Viewer : Form
                         }
                         if (uri == root + "model" && path != null && Path.GetExtension(path).Equals(".vrm", StringComparison.OrdinalIgnoreCase))
                         {
-                            e.Response = env.CreateWebResourceResponse(new MemoryStream(File.ReadAllBytes(path)), 200, "OK", "Content-Type: application/octet-stream\r\nCache-Control: no-store");
+                            var file = File.OpenRead(path);
+                            try
+                            {
+                                if (file.Length > 512L * 1024 * 1024)
+                                {
+                                    file.Dispose();
+                                    e.Response = env.CreateWebResourceResponse(null, 413, "Too Large", "");
+                                    return;
+                                }
+                                // WebView2 reads the stream after this callback returns.
+                                e.Response = env.CreateWebResourceResponse(file, 200, "OK", $"Content-Type: application/octet-stream\r\nContent-Length: {file.Length}\r\nCache-Control: no-store");
+                                activeModel = file;
+                            }
+                            catch { file.Dispose(); throw; }
                             return;
                         }
                     }
                     catch (Exception) { }
                     e.Response = env.CreateWebResourceResponse(null, 404, "Missing", "");
                 };
-                core.WebMessageReceived += (_, e) =>
+                core.WebMessageReceived += async (_, e) =>
                 {
                     if (e.Source != root) return;
                     var msg = e.TryGetWebMessageAsString();
+                    if (msg == "model-read")
+                    {
+                        activeModel?.Dispose();
+                        activeModel = null;
+                        return;
+                    }
+                    if (msg == "clear-cache")
+                    {
+                        string result;
+                        try
+                        {
+                            await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
+                            result = "ディスクキャッシュを削除しました。";
+                        }
+                        catch { result = "ディスクキャッシュを削除できませんでした。"; }
+                        if (!IsDisposed) MessageBox.Show(this, result, "VRM Pippi");
+                        return;
+                    }
                     if (msg == "defaults")
                     {
                         try

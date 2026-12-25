@@ -175,11 +175,34 @@ Function un.onInit
   StrCmp $INSTDIR "${HOME}" +3
   SetErrorLevel 4
   Quit
+  ReadRegStr $0 HKCU "${ARP}" "Publisher"
+  ReadRegStr $1 HKCU "${ARP}" "InstallLocation"
+  ReadRegStr $2 HKCU "${ARP}" "DisplayVersion"
+  ${If} $0 != "ishiki-emo"
+  ${OrIf} $1 != "$INSTDIR"
+  ${OrIf} $2 != "${VERSION}"
+    MessageBox MB_OK|MB_ICONSTOP "現在のインストール情報と一致しないため、削除を中止しました。" /SD IDOK
+    SetErrorLevel 5
+    Quit
+  ${EndIf}
   !insertmacro CheckClosed
 FunctionEnd
 
 Section "Uninstall"
   !insertmacro RemoveIntegration
+  ; Early local builds used .Model as the extension default.
+  ReadRegStr $0 HKCU "${TYPES}\${ID}.Model\shell\open\command" ""
+  ${If} $0 == '"$INSTDIR\VRMPeek.exe" "%1"'
+    ReadRegStr $1 HKCU "${TYPES}\${EXT}" ""
+    ${If} $1 == "${ID}.Model"
+      DeleteRegValue HKCU "${TYPES}\${EXT}" ""
+    ${EndIf}
+    DeleteRegValue HKCU "${TYPES}\${ID}.Model\shell\open\command" ""
+    DeleteRegKey /ifempty HKCU "${TYPES}\${ID}.Model\shell\open\command"
+    DeleteRegKey /ifempty HKCU "${TYPES}\${ID}.Model\shell\open"
+    DeleteRegKey /ifempty HKCU "${TYPES}\${ID}.Model\shell"
+    DeleteRegKey /ifempty HKCU "${TYPES}\${ID}.Model"
+  ${EndIf}
   Delete "$SMPROGRAMS\${TITLE}.lnk"
   DeleteRegValue HKCU "Software\RegisteredApplications" "${ID}"
   DeleteRegValue HKCU "Software\Classes\${EXT}\OpenWithProgids" "${PROG}"

@@ -74,8 +74,10 @@ inline void permissions(Details &d, JsonObject const &meta)
             d.redistribution = label(license);
     }
 }
-inline void imageSize(IStream *s, ULONGLONG start, UINT len, Details &d)
+inline void imageSize(IStream *s, ULONGLONG start, UINT len, Details &d, UINT &reads)
 {
+    valid(reads > 0);
+    --reads;
     valid(len >= 8);
     BYTE buf[24]{};
     readAt(s, start, buf, std::min(24u, len));
@@ -93,6 +95,8 @@ inline void imageSize(IStream *s, ULONGLONG start, UINT len, Details &d)
         UINT p = 2;
         for (int i = 0; i < 64 && len - p >= 4; i++)
         {
+            valid(reads > 0);
+            --reads;
             readAt(s, start + p, buf, std::min(9u, len - p));
             valid(buf[0] == 255);
             if (buf[1] == 255)
@@ -297,13 +301,14 @@ inline void inspect(Details &d, IStream *s, JsonObject const &doc, JsonObject co
         DWORD bin[2];
         readAt(s, 20 + len, bin, 8);
         valid(bin[1] == 0x004e4942 && bin[0] <= bytes - 28 - len);
+        UINT reads = 512;
         for (auto id : images)
         {
             auto img = doc.GetNamedArray(L"images").GetObjectAt(id);
             auto v = doc.GetNamedArray(L"bufferViews").GetObjectAt(indexOf(img, L"bufferView"));
             UINT off = indexOf(v, L"byteOffset", 0), size = indexOf(v, L"byteLength");
             valid(indexOf(v, L"buffer", 0) == 0 && off <= bin[0] && size <= bin[0] - off);
-            imageSize(s, 28ull + len + off, size, d);
+            imageSize(s, 28ull + len + off, size, d, reads);
         }
     }
     catch (...)

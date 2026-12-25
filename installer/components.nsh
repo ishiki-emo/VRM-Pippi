@@ -75,6 +75,7 @@ Section -Integration
   WriteRegDWORD HKCU "${ARP}" "THUMB" $ThumbOn
   WriteRegDWORD HKCU "${ARP}" "PREVIEW" $PaneOn
   WriteRegDWORD HKCU "${ARP}" "MENU" $MenuOn
+  !insertmacro Retire030
   ${If} $ThumbOn = 0
   ${AndIf} $PaneOn = 0
     Delete "${SERVER}"

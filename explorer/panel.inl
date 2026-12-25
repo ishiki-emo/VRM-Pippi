@@ -84,15 +84,17 @@ void render(HDC dc)
         DeleteObject(font);
     };
     int side = std::min({1600, inner, px(area - 16)});
-    if (!cover.bytes.empty() && side > 0 && renderedSize != UINT(side))
+    // Reuse the bitmap on shrink and round growth to avoid decoding every pixel of a resize.
+    if (!cover.bytes.empty() && side > 0 && renderedSize < UINT(side))
     {
         try
         {
-            HBITMAP next = decode(cover, side);
+            const UINT bucket = std::min(1600u, (UINT(side) + 127u) & ~127u);
+            HBITMAP next = decode(cover, bucket);
             if (pic)
                 DeleteObject(pic);
             pic = next;
-            renderedSize = side;
+            renderedSize = bucket;
         }
         catch (...)
         {

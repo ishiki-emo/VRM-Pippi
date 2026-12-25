@@ -1,4 +1,5 @@
 import { createFinish } from "./finish.js";
+import { checkSize, preflight, latestQueue } from "./limits.mjs";
 import { createInspector } from "./inspect.js";
 import { showRanks } from "./vrchat.mjs";
 import { showCluster } from "./cluster.mjs";
@@ -41,7 +42,24 @@ let head = new T.Vector3(),
   dirty = true,
   view = 0,
   preset = 0;
-ctl.addEventListener("change", () => (dirty = true));
+const body = new T.Vector3(), vertical = new T.Vector3(0, 1, 0);
+const correction = new T.Vector3();
+let lastYaw;
+const pivot = () => view === 1 || view === 4 ? head : body;
+ctl.addEventListener("change", () => {
+  dirty = true;
+  const yaw = ctl.getAzimuthalAngle();
+  // Keep a pan in the same place on screen as the camera orbits the avatar.
+  if (vrm && lastYaw != null && yaw !== lastYaw) {
+    const axis = pivot();
+    correction.copy(ctl.target).sub(axis).applyAxisAngle(vertical, yaw - lastYaw)
+      .add(axis).sub(ctl.target);
+    ctl.target.add(correction);
+    cam.position.add(correction);
+    cam.updateMatrixWorld();
+  }
+  lastYaw = yaw;
+});
 ctl.autoRotateSpeed = 2.5;
 function group(id, fn) {
   Array.from($(id).children).forEach(
@@ -58,7 +76,7 @@ function fit(i) {
   view = i;
   if (!vrm) return;
   const size = box.getSize(new T.Vector3()),
-    center = box.getCenter(new T.Vector3()),
+    center = body.clone(),
     h = size.y;
   let span = Math.max(
     h * 1.22,
@@ -82,7 +100,9 @@ function fit(i) {
   cam.position.copy(center);
   cam.position[i === 3 ? "x" : "z"] +=
     ((i === 2 ? -1 : 1) * span) / (2 * Math.tan((cam.fov * Math.PI) / 360));
+  lastYaw = undefined;
   ctl.update();
+  lastYaw = ctl.getAzimuthalAngle();
   dirty = true;
 }
 function resize() {
@@ -197,6 +217,21 @@ $("step").onclick = () => {
   draw();
   dirty = false;
 };
+function waveRight(hum, dir, time) {
+  // Author the three segments in shoulder space. The T-pose palm faces -Y.
+  const swing = Math.sin(6 * time);
+  const segment = (roll, lean, forward) =>
+    new T.Quaternion().setFromEuler(
+      new T.Euler(dir * roll, forward, dir * lean, "ZYX"),
+    );
+  const upper = segment(-1.22, 0.38 + 0.04 * swing, 0.24);
+  const fore = segment(-1.48, -1.44 + 0.24 * swing, 0.22);
+  const hand = segment(-Math.PI / 2,
+    -1.44 + 0.24 * swing + 0.23 * Math.sin(6 * time - 0.45), 0.04);
+  hum.getNormalizedBoneNode("rightUpperArm").quaternion.copy(upper);
+  hum.getNormalizedBoneNode("rightLowerArm").quaternion.copy(upper.invert().multiply(fore));
+  hum.getNormalizedBoneNode("rightHand").quaternion.copy(fore.invert().multiply(hand));
+}
 function pose(dt) {
   if (motion() === 8) {
     player.sample(t);
@@ -239,15 +274,11 @@ function pose(dt) {
       ["left", 1],
       ["right", -1],
     ]) {
-      const wave = m === 1 && s === -1;
-      bone(side + "UpperArm", 0, 0, wave ? 0.34 : -s * 1.28);
-      bone(
-        side + "LowerArm",
-        0,
-        wave ? 0.32 : -s * 0.16,
-        wave ? -1.65 + 0.36 * sin(t * 6) : -s * 0.09,
-      );
-      bone(side + "Hand", 0, 0, wave ? 0.17 * sin(t * 6) : 0);
+      if (m === 1 && s === -1) waveRight(hum, dir, t);
+      else {
+        bone(side + "UpperArm", 0, 0, -s * 1.28);
+        bone(side + "LowerArm", 0, -s * 0.16, -s * 0.09);
+      }
       bone(side + "UpperLeg", 0, 0, s * 0.045);
       bone(side + "LowerLeg", 0);
     }
@@ -311,17 +342,31 @@ function parseModel(data) {
     loader.register((p) => new VRMLoaderPlugin(p));
     return loader.parseAsync(data, "");
 }
-async function load(name, get, animationFile) {
-  let id = ++serial;
+const enqueueModel = latestQueue(), enqueueMotion = latestQueue();
+function load(name, get, animationFile) {
+  const id = ++serial;
   ++motionRequest;
   $("motionMessage").textContent = "";
   $("notice").textContent = "読み込み中…";
+  return enqueueModel(() => loadModel(id, name, get, animationFile));
+}
+function approveSize(bytes) {
+  if (checkSize(bytes) && !confirm(`約 ${Math.ceil(bytes / 1048576)} MiB の大きなモデルです。メモリを多く使います。開きますか？`))
+    throw Error("読み込みをキャンセルしました。");
+}
+async function loadModel(id, name, get, animationFile) {
   try {
     if (!/\.vrm$/i.test(name)) throw Error("VRM ファイルを選択してください");
-    let data = await get();
+    const data = await get();
+    if (id !== serial) return;
+    if (preflight(data) && !confirm("画像の展開に 512 MiB 以上必要になる可能性があります。続けますか？"))
+      throw Error("読み込みをキャンセルしました。");
     const gltf = await parseModel(data),
       v = gltf.userData.vrm;
-    if (!v?.humanoid) throw Error("VRM 0.x / 1.0 を選択してください");
+    if (!v?.humanoid) {
+      VRMUtils.deepDispose(gltf.scene);
+      throw Error("VRM 0.x / 1.0 を選択してください");
+    }
     if (id !== serial) {
       VRMUtils.deepDispose(v.scene);
       return;
@@ -329,8 +374,10 @@ async function load(name, get, animationFile) {
     VRMUtils.rotateVRM0(v);
     v.scene.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(v.scene, true);
-    if (!(bounds.max.y > bounds.min.y))
+    if (!Number.isFinite(bounds.max.y - bounds.min.y) || !(bounds.max.y > bounds.min.y)) {
+      VRMUtils.deepDispose(v.scene);
       throw Error("表示できるメッシュがありません");
+    }
 
     if (vrm) {
       prefs = snapshot();
@@ -341,6 +388,9 @@ async function load(name, get, animationFile) {
     }
     vrm = v;
     box = bounds;
+    // Accessories and tails can shift the mesh bounds far from the spine.
+    v.humanoid.getRawBoneNode("hips").getWorldPosition(body);
+    body.y = (box.min.y + box.max.y) / 2;
     v.humanoid.getRawBoneNode("head").getWorldPosition(head);
     scene.add(v.scene);
     let count = 0;
@@ -441,8 +491,16 @@ async function openMotion(file) {
   }
   const request = ++motionRequest;
   $("motionMessage").textContent = "VRMA を読み込み中…";
+  return enqueueMotion(() => loadMotion(request, file));
+}
+async function loadMotion(request, file) {
   try {
-    const animation = await parseMotion(await file.arrayBuffer());
+    checkSize(file.size, true);
+    const data = await file.arrayBuffer();
+    if (request !== motionRequest) return;
+    if (preflight(data, true) && !confirm("画像の展開に 512 MiB 以上必要になる可能性があります。続けますか？"))
+      throw Error("読み込みをキャンセルしました。");
+    const animation = await parseMotion(data);
     if (request !== motionRequest) return;
     const next = bindMotion(animation, vrm);
     player?.stop();
@@ -473,7 +531,10 @@ async function openMotion(file) {
 function read(files) {
   const model = [...files].find(f => /\.vrm$/i.test(f.name));
   const animation = [...files].find(f => /\.vrma$/i.test(f.name));
-  if (model) load(model.name, () => model.arrayBuffer(), animation);
+  if (model) load(model.name, () => {
+    approveSize(model.size);
+    return model.arrayBuffer();
+  }, animation);
   else if (animation) openMotion(animation);
   else if (files.length) $("notice").textContent = "VRM または VRMA を選択してください";
 }
@@ -504,8 +565,15 @@ window.onkeydown = (e) => {
 window.chrome.webview.addEventListener("message", (e) =>
   load(e.data, async () => {
     let r = await fetch("/model");
+    if (r.status === 413) throw Error("読み込み上限（512 MiB）を超えています。");
     if (!r.ok) throw Error("ファイルを読めません");
-    return r.arrayBuffer();
+    try {
+      approveSize(Number(r.headers.get("Content-Length")));
+      return await r.arrayBuffer();
+    } finally {
+      if (!r.bodyUsed) await r.body?.cancel().catch(() => {});
+      post("model-read");
+    }
   }),
 );
 const keyName = "peek.settings.2";
@@ -545,7 +613,7 @@ function snapshot() {
   }
   if (vrm && (custom || ctl.autoRotate)) {
     const h = box.max.y - box.min.y,
-      anchor = view === 1 || view === 4 ? head : box.getCenter(new T.Vector3());
+      anchor = pivot();
     state.offset = ctl.target.clone().sub(anchor).divideScalar(h).toArray();
     state.eye = cam.position.clone().sub(ctl.target).divideScalar(h).toArray();
   } else if (!vrm && view === prefs.view) {
@@ -604,10 +672,12 @@ function applyPose(p) {
     )
   ) {
     const h = box.max.y - box.min.y,
-      anchor = view === 1 || view === 4 ? head : box.getCenter(new T.Vector3());
+      anchor = pivot();
     ctl.target.fromArray(p.offset).multiplyScalar(h).add(anchor);
     cam.position.fromArray(p.eye).multiplyScalar(h).add(ctl.target);
+    lastYaw = undefined;
     ctl.update();
+    lastYaw = ctl.getAzimuthalAngle();
     custom = true;
   }
   ctl.autoRotate = spin;
@@ -631,6 +701,10 @@ $("reset").onclick = () => {
   applyControls(prefs);
   if (vrm) applyPose(prefs);
   save();
+};
+$("cache").onclick = () => {
+  if (!confirm("Pippi の WebView2 ディスクキャッシュを削除しますか？ モデルと設定は残ります。")) return;
+  post("clear-cache");
 };
 ctl.addEventListener("start", () => {
   if (vrm) custom = true;

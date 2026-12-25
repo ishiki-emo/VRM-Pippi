@@ -1,6 +1,6 @@
 // https://help.cluster.mu/hc/ja/articles/360029465811 (2026-12-23)
 // Read dimensions without decoding a second copy of the textures.
-function dimensions(bytes) {
+export function dimensions(bytes) {
   if (bytes.byteLength >= 24 && bytes.getUint32(0) === 0x89504e47 &&
       bytes.getUint32(4) === 0x0d0a1a0a && bytes.getUint32(12) === 0x49484452)
     return [bytes.getUint32(16), bytes.getUint32(20)];

@@ -22,6 +22,27 @@ Var ThumbOn
 Var PaneOn
 Var MenuOn
 
+; Only retire the known 0.3.0 server after both handler registrations moved.
+; A locked DLL is harmless once unregistered. Retry on a later setup run.
+!macro Retire030
+  ReadRegStr $0 HKCU "${ARP}" "ExplorerServer"
+  ReadRegDWORD $1 HKCU "${ARP}" "Retire030"
+  ${If} $0 == "$INSTDIR\PippiShell-0.3.0.dll"
+  ${OrIf} $1 == 1
+    ReadRegStr $2 HKCR "CLSID\${THUMB}\InprocServer32" ""
+    ReadRegStr $3 HKCR "CLSID\${PREVIEW}\InprocServer32" ""
+    ${If} $2 != "$INSTDIR\PippiShell-0.3.0.dll"
+    ${AndIf} $3 != "$INSTDIR\PippiShell-0.3.0.dll"
+      Delete "$INSTDIR\PippiShell-0.3.0.dll"
+      ${If} ${FileExists} "$INSTDIR\PippiShell-0.3.0.dll"
+        WriteRegDWORD HKCU "${ARP}" "Retire030" 1
+      ${Else}
+        DeleteRegValue HKCU "${ARP}" "Retire030"
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 ; Check the effective handler, including any existing default app, without
 ; writing to another app's ProgID or changing Windows UserChoice.
 !macro CheckLocation LOCATION SLOT CLS
@@ -122,6 +143,7 @@ Var MenuOn
   !insertmacro ClearProvider "${THUMBSLOT}" "${THUMB}"
   !insertmacro ClearProvider "${PREVIEWSLOT}" "${PREVIEW}"
   !insertmacro ClearMenu
+  !insertmacro Retire030
   Delete "${SERVER}"
 !macroend
 

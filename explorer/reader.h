@@ -56,7 +56,7 @@ inline Cover readCover(IStream *s, bool full = false)
     readAt(s, 0, head, sizeof head);
     valid(head[0] == 0x46546c67 && head[1] == 2 && head[4] == 0x4e4f534a);
     const DWORD len = head[3];
-    valid(len > 0 && len <= 16 * 1024 * 1024 && len + 28 <= head[2]);
+    valid(len > 0 && len % 4 == 0 && len <= (full ? 16u : 8u) * 1024 * 1024 && len + 28 <= head[2]);
     std::string json(len, 0);
     readAt(s, 20, json.data(), len);
     auto doc = JsonObject::Parse(to_hstring(json));
@@ -105,7 +105,8 @@ inline Cover readCover(IStream *s, bool full = false)
         UINT size = indexOf(v, L"byteLength"), start = indexOf(v, L"byteOffset", 0);
         DWORD bin[2];
         readAt(s, 20 + len, bin, 8);
-        valid(bin[1] == 0x004e4942 && bin[0] <= head[2] - 28 - len && size >= 8 && size <= 32 * 1024 * 1024);
+        valid(bin[1] == 0x004e4942 && bin[0] <= head[2] - 28 - len &&
+              size >= 8 && size <= (full ? 32u : 8u) * 1024 * 1024);
         valid(start <= bin[0] && size <= bin[0] - start);
         c.bytes.resize(size);
         readAt(s, ULONGLONG(28) + len + start, c.bytes.data(), size);
